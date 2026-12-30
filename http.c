@@ -216,7 +216,7 @@ void http_ws_push_json(struct mg_server *server, JsonNode *obj)
 			d = field(c, "device");
 
 			if (u) {
-				if ((j = json_find_member(obj, "user")) != NULL) {
+				if ((j = json_find_member(obj, "user")) != NULL && j->tag == JSON_STRING) {
 					if (strcasecmp(u, j->string_) != 0) {
 						fprintf(stderr, "not for %s; skip\n", u);
 						free(u);
@@ -225,7 +225,7 @@ void http_ws_push_json(struct mg_server *server, JsonNode *obj)
 				}
 
 				if (d) {
-					if ((j = json_find_member(obj, "device")) != NULL) {
+					if ((j = json_find_member(obj, "device")) != NULL && j->tag == JSON_STRING) {
 						if (strcasecmp(d, j->string_) != 0) {
 							fprintf(stderr, "not for %s/%s; skip\n", u, d);
 							free(u);
@@ -323,6 +323,8 @@ static void send_last(struct mg_connection *conn)
 				json_copy_element_to_object(o, "lon", f);
 			}
 
+			if ((f = json_find_member(one, "acc")) != NULL)
+				json_copy_element_to_object(o, "acc", f);
 			if ((f = json_find_member(one, "tst")) != NULL)
 				json_copy_element_to_object(o, "tst", f);
 			if ((f = json_find_member(one, "tid")) != NULL)
@@ -799,9 +801,9 @@ static JsonNode *viewdata(struct mg_connection *conn, JsonNode *view, int limit)
 							face = json_find_member(c, "face");
 							name = json_find_member(c, "name");
 
-							if (face)
+							if (face && face->tag == JSON_STRING)
 								json_append_member(o, "face", json_mkstring(face->string_));
-							if (name)
+							if (name && name->tag == JSON_STRING)
 								json_append_member(o, "name", json_mkstring(name->string_));
 							// puts(json_stringify(o, " "));
 						}
