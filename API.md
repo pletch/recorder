@@ -45,6 +45,31 @@ curl http://127.0.0.1:8083/api/0/locations -d user=jpm -d device=5s -d from=2014
 curl 'http://127.0.0.1:8083/api/0/locations?from=2015-09-01&user=jpm&device=5s&fields=tst,tid,addr,isotst'
 ```
 
+## `visits`
+
+Find out when a device was at a place, most recent visit first. Requires _user_, _device_, _lat_ and _lon_, and accepts:
+
+* _radius_: how far around the place still counts, in meters. Default 100.
+* _limit_: how many visits to return at most. Default 10.
+* _accuracy_: positions less accurate than this, in meters, don't count as being there. Default 500.
+* _from_ and _to_: the period to search. The default is the whole history.
+* _cursor_: continue an earlier search; see below.
+
+```
+curl 'http://127.0.0.1:8083/api/0/visits?user=jpm&device=5s&lat=48.85833&lon=2.295'
+{
+ "visits": [
+  { "from": 1441980000, "to": 1441984405, "points": 12, "ongoing": false }
+ ],
+ "next": "1438387200:0:0:0:1:0",
+ "until": 1438387199
+}
+```
+
+`from` and `to` are the first and last time the device reported being there, and `points` is how often it did. `ongoing` is true if it hasn't reported being elsewhere since. A visit continues while nothing is reported, and when the device is away for no more than 10 minutes.
+
+As the Recorder can do nothing else during a search, it searches for a short time only, and may return fewer visits than asked for, or none. If there is a `next`, repeat the request with that as _cursor_ to carry on; the search is complete when there is none. Any visit still to come ended at `until` or before. The content of the cursor may change between versions.
+
 ## `q`
 
 Query the geo cache for a particular _lat_ and _lon_.
@@ -69,6 +94,8 @@ Requires GET method and _user_, and will return the `image/png` 40x40px photogra
 Returns a JSON object which contains the Recorder's version string, such as
 
 ```json
-{ "version": "0.4.7" }
+{ "version": "0.4.7", "features": ["visits"] }
 ```
+
+`features` lists what the API has to offer beyond that of older versions, which don't return it.
 
