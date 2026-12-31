@@ -198,18 +198,64 @@ void append_card_to_object(JsonNode *obj, char *user, char *device)
 }
 
 #ifdef WITH_TZ
+
+/*
+ * Looking up a time zone takes a fraction of a millisecond, which adds up when
+ * a history has thousands of positions. Most of them are close to others, so
+ * remember the result per cell of 0.001 degrees, i.e. at most 111 meters wide.
+ * Within that distance of a border the result can be that of the other side.
+ */
+
+#define TZ_CELLS	4096
+#define TZ_PER_DEGREE	1000
+
+struct tz_cell {
+	int used;
+	int lat, lon;		/* Position of the cell, in 1/TZ_PER_DEGREE */
+	char name[48];		/* Empty if there is no time zone */
+};
+
+/*
+ * Return the name of the time zone at a position, or NULL. It is valid until
+ * the next call.
+ */
+
+static const char *tz_lookup(double lat, double lon)
+{
+	static struct tz_cell cells[TZ_CELLS];
+	struct tz_cell *cell;
+	char *tz_str;
+	int ilat, ilon;
+
+	/* Written so as to reject NaN as well */
+	if (!zdb || !(lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180))
+		return (NULL);
+
+	/* Offset to make them positive, as conversion rounds towards zero */
+	ilat = (int)((lat + 90) * TZ_PER_DEGREE);
+	ilon = (int)((lon + 180) * TZ_PER_DEGREE);
+	cell = &cells[((unsigned)ilat * 31337u + (unsigned)ilon) % TZ_CELLS];
+
+	if (!cell->used || cell->lat != ilat || cell->lon != ilon) {
+		tz_str = ZDHelperSimpleLookupString(zdb, lat, lon);
+		snprintf(cell->name, sizeof(cell->name), "%s", tz_str ? tz_str : "");
+		if (tz_str)
+			ZDHelperSimpleLookupStringFree(tz_str);
+		cell->lat = ilat;
+		cell->lon = ilon;
+		cell->used = 1;
+	}
+	return (*cell->name ? cell->name : NULL);
+}
+
 static void tz_info(JsonNode *json, double lat, double lon, time_t tst)
 {
 	// olog(LOG_DEBUG, "tz_info for (%lf, %lf)", lat, lon);
-	if (zdb) {
-		char *tz_str = ZDHelperSimpleLookupString(zdb, lat, lon);
+	const char *tz_str = tz_lookup(lat, lon);
 
-		if (tz_str) {
-			json_append_member(json, "tzname", json_mkstring(tz_str));
-			json_append_member(json, "isolocal", json_mkstring(isolocal(tst, tz_str)));
-
-			ZDHelperSimpleLookupStringFree(tz_str);
-		}
+	if (tz_str) {
+		json_append_member(json, "tzname", json_mkstring(tz_str));
+		json_append_member(json, "isolocal", json_mkstring(isolocal(tst, (char *)tz_str)));
 	}
 }
 #endif
@@ -751,9 +797,8 @@ static JsonNode *line_to_location(char *line)
 	} else {
 		/* if tzname is not in the object, i.e. it wasn't originally
 		 * obtained during geo lookup and cached, then look it up
-		 * in the binary zonedetect database now. Note that this will
-		 * add quite a substantial amount of time to producing API
-		 * results. We might need to make this run-time configurable.
+		 * in the binary zonedetect database now. This is slow, but
+		 * tz_lookup() rarely has to do it.
 		 */
 		tz_info(o, lat, lon, tst);
 	}
