@@ -137,9 +137,13 @@ zonedetect.o: zonedetect.c zonedetect.h
 fences.o: fences.c fences.h util.h json.h udata.h gcache.h hooks.h
 
 
-check: tests/json-number tests/visits
-	tests/json-number
-	tests/visits
+CHECKS = tests/json-number tests/visits
+ifeq ($(WITH_TZ),yes)
+	CHECKS += tests/timezone
+endif
+
+check: $(CHECKS)
+	for t in $(CHECKS); do $$t || exit 1; done
 
 tests/json-number: tests/json-number.c json.c json.h config.mk Makefile
 	$(CC) $(CFLAGS) $(LDFLAGS) -I. -o $@ tests/json-number.c json.c
@@ -147,10 +151,13 @@ tests/json-number: tests/json-number.c json.c json.h config.mk Makefile
 tests/visits: tests/visits.c visits.c visits.h $(OTR_OBJS) $(OCAT_EXTRA_OBJS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -I. -o $@ tests/visits.c visits.c $(OTR_OBJS) $(OCAT_EXTRA_OBJS) $(LIBS)
 
+tests/timezone: tests/timezone.c $(OTR_OBJS) $(OCAT_EXTRA_OBJS)
+	$(CC) $(CFLAGS) $(LDFLAGS) -I. -o $@ tests/timezone.c $(OTR_OBJS) $(OCAT_EXTRA_OBJS) $(LIBS)
+
 clean:
 	rm -f *.o
 clobber: clean
-	rm -f ot-recorder ocat tests/json-number tests/visits
+	rm -f ot-recorder ocat tests/json-number tests/visits tests/timezone
 
 install: ot-recorder ocat
 	mkdir -p $(DESTDIR)$(INSTALLDIR)/bin

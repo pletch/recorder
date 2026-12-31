@@ -19,3 +19,4 @@ kick*.sh
 _*
 tests/json-number
 tests/visits
+tests/timezone
