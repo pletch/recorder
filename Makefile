@@ -1,3 +1,6 @@
+# Optimize, unless CFLAGS is set in the environment, as package builds do
+CFLAGS ?= -O2
+
 include config.mk
 
 CFLAGS	+= -Wall -DNS_ENABLE_IPV6
