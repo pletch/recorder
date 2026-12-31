@@ -65,7 +65,7 @@ endif
 
 ifeq ($(WITH_HTTP),yes)
 	CFLAGS += -DWITH_HTTP=1
-	OTR_EXTRA_OBJS += mongoose.o http.o
+	OTR_EXTRA_OBJS += mongoose.o http.o visits.o
 endif
 
 ifeq ($(WITH_TOURS),yes)
@@ -125,7 +125,8 @@ base64.o: base64.h base64.c
 	$(CC) $(CFLAGS) -Wno-unused-result -Wno-uninitialized -c base64.c
 gcache.o: gcache.c gcache.h json.h
 misc.o: misc.c misc.h udata.h
-http.o: http.c mongoose.h util.h http.h storage.h version.h hooks.h config.mk Makefile
+http.o: http.c mongoose.h util.h http.h storage.h version.h hooks.h visits.h config.mk Makefile
+visits.o: visits.c visits.h util.h json.h
 util.o: util.c util.h
 mongoose.o: mongoose.c mongoose.h
 ocat.o: ocat.c storage.h util.h version.h config.mk Makefile
@@ -136,16 +137,20 @@ zonedetect.o: zonedetect.c zonedetect.h
 fences.o: fences.c fences.h util.h json.h udata.h gcache.h hooks.h
 
 
-check: tests/json-number
+check: tests/json-number tests/visits
 	tests/json-number
+	tests/visits
 
 tests/json-number: tests/json-number.c json.c json.h config.mk Makefile
 	$(CC) $(CFLAGS) $(LDFLAGS) -I. -o $@ tests/json-number.c json.c
 
+tests/visits: tests/visits.c visits.c visits.h $(OTR_OBJS) $(OCAT_EXTRA_OBJS)
+	$(CC) $(CFLAGS) $(LDFLAGS) -I. -o $@ tests/visits.c visits.c $(OTR_OBJS) $(OCAT_EXTRA_OBJS) $(LIBS)
+
 clean:
 	rm -f *.o
 clobber: clean
-	rm -f ot-recorder ocat tests/json-number
+	rm -f ot-recorder ocat tests/json-number tests/visits
 
 install: ot-recorder ocat
 	mkdir -p $(DESTDIR)$(INSTALLDIR)/bin

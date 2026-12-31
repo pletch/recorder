@@ -33,7 +33,9 @@
 #include "geohash.h"
 #include "udata.h"
 #include "version.h"
+#include "visits.h"
 #include <float.h>
+#include <math.h>
 #ifdef WITH_HTTP
 # include "http.h"
 #endif
@@ -48,6 +50,12 @@
 #ifdef WITH_HTTP
 
 #define MAXPARTS 40
+
+/*
+ * How long a search for visits may keep the Recorder from doing anything else,
+ * in milliseconds. It can take longer by the time needed to read one file.
+ */
+#define VISITS_BUDGET	100
 
 /* A transparent 40x40 PNG image with a black border */
 static unsigned char border40x40png[] = {
@@ -1042,6 +1050,55 @@ static int view(struct mg_connection *conn, const char *viewname)
 	return (MG_TRUE);
 }
 
+/*
+ * Get the number in a GET/POST parameter, or `def' if there is none. Return
+ * false if it isn't a number between `min' and `max'.
+ */
+
+static int number_param(struct mg_connection *conn, const char *name, double min, double max, double def, double *value)
+{
+	char buf[64], *end;
+
+	*value = def;
+	if (mg_get_var(conn, name, buf, sizeof(buf)) <= 0)
+		return (!isnan(def));
+	*value = strtod(buf, &end);
+	return (end != buf && *end == 0 && *value >= min && *value <= max);
+}
+
+/*
+ * Search the history of user `u' and device `d' for visits to a place, from
+ * `s_lo' to `s_hi'.
+ */
+
+static int visits_response(struct mg_connection *conn, char *u, char *d, time_t s_lo, time_t s_hi)
+{
+	struct visits_query q = { .s_lo = s_lo, .s_hi = s_hi, .budget_ms = VISITS_BUDGET };
+	static UT_string *path = NULL;
+	char cursor[160];
+	double limit;
+	JsonNode *json;
+
+	if (!number_param(conn, "lat", -90, 90, NAN, &q.lat) ||
+		!number_param(conn, "lon", -180, 180, NAN, &q.lon) ||
+		!number_param(conn, "radius", 1, 100000, 100, &q.radius) ||
+		!number_param(conn, "accuracy", 0, 1000000, 500, &q.accuracy) ||
+		!number_param(conn, "limit", 1, 1000, 10, &limit)) {
+		return (send_status(conn, 400, "lat and lon are required; radius, accuracy or limit out of range\n"));
+	}
+	q.limit = limit;
+
+	if (mg_get_var(conn, "cursor", cursor, sizeof(cursor)) > 0)
+		q.cursor = cursor;
+
+	utstring_renew(path);
+	utstring_printf(path, "%s/rec/%s/%s", STORAGEDIR, u, d);
+
+	if ((json = visits(UB(path), &q)) == NULL)
+		return (send_status(conn, 400, "invalid cursor\n"));
+	return (json_response(conn, json));
+}
+
 static int dispatch(struct mg_connection *conn, const char *uri)
 {
 	output_type otype = JSON;
@@ -1072,10 +1129,14 @@ static int dispatch(struct mg_connection *conn, const char *uri)
 	time_to	  = field(conn, "to");
 
 	if (nparts == 1 && !strcmp(uparts[0], "version")) {
-		JsonNode *json = json_mkobject();
+		JsonNode *json = json_mkobject(), *features = json_mkarray();
 
 		json_append_member(json, "version", json_mkstring(VERSION));
 		json_append_member(json, "git", json_mkstring(GIT_VERSION));
+
+		/* What clients can't rely on every Recorder to have */
+		json_append_element(features, json_mkstring("visits"));
+		json_append_member(json, "features", features);
 		CLEANUP;
 		return (json_response(conn, json));
 	}
@@ -1140,6 +1201,19 @@ static int dispatch(struct mg_connection *conn, const char *uri)
 			CLEANUP;
 			return (json_response(conn, json));
 		}
+	}
+
+	/* /visits			<username> <device> <lat> <lon> */
+
+	if (nparts == 1 && !strcmp(uparts[0], "visits")) {
+		if (!u || !d) {
+			CLEANUP;
+			return (send_status(conn, 416, "user and device are required\n"));
+		}
+		/* Search everything by default, rather than the last few hours */
+		ret = visits_response(conn, u, d, time_from ? s_lo : 0, s_hi);
+		CLEANUP;
+		return (ret);
 	}
 
 	/* /locations			[<username>[<device>]][[fields=a,b,c] */
