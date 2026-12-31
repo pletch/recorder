@@ -14,8 +14,24 @@ We developed the Recorder as a one-stop solution to storing location data publis
 
 See also [HOOKS.md](https://github.com/owntracks/recorder/blob/master/doc/HOOKS.md), [DESIGN.md](https://github.com/owntracks/recorder/blob/master/doc/DESIGN.md), and [STORE.md](https://github.com/owntracks/recorder/blob/master/doc/STORE.md) for more information on Lua hooks, program design, and storage layout, respectively.
 
+## About this fork
+
+This is an **unofficial fork** of the [OwnTracks Recorder](https://github.com/owntracks/recorder). It follows upstream, and adds:
+
+* `/api/0/visits`, which finds out when a device was last at a place. The [frontend fork](https://github.com/pletch/frontend-vue3) uses it for "When was I last here?". See [API.md](API.md#visits).
+* A list of `features` in `/api/0/version`, so that clients can tell whether an API is available.
+* A cache for time zone lookups. Locations which were stored without a `tzname`, as older versions did, are returned many times faster.
+* `isorcv` and `disprcv` in the last positions: the time at which the Recorder last heard from a device, whatever app it runs.
+* A location which is published again with the same timestamp updates the last position, instead of being taken for an old one.
+* Builds are optimized (`-O2`) unless `CFLAGS` is set in the environment.
+
+The storage format and the configuration are the same as upstream's, so you can switch in either direction.
+
+The packages and Docker images described below are upstream's and have none of this. To use the fork, [build it from source](#building-from-source) from a clone of this repository.
+
 ## Table of Contents
 
+* [About this fork](#about-this-fork)
 * [`recorder`](#recorder)
 * [Installing](#installing)
   * [Packages](#packages)
